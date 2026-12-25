@@ -1,0 +1,61 @@
+#======================================================================
+# RuO2 Rutile Collinear Altermagnet
+# Magnetic Space Group: P 4_2'/m n m' (BNS 136.499, Type III)
+#======================================================================
+data_RuO2_Altermagnet
+
+_chemical_name_common                  'RuO2 (Collinear Altermagnet)'
+_chemical_formula_sum                  'Ru O2'
+
+_cell_length_a                         4.491900
+_cell_length_b                         4.491900
+_cell_length_c                         3.106600
+_cell_angle_alpha                      90.000000
+_cell_angle_beta                       90.000000
+_cell_angle_gamma                      90.000000
+
+_parent_space_group.name_H-M_alt       'P 4_2/m n m'
+_space_group_magn.name_BNS             "P 4_2'/m n m'"
+_space_group_magn.number_BNS           '136.499'
+
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1  x,y,z,+1
+2  -x,-y,z,+1
+3  y,x,-z,-1
+4  -y,-x,-z,-1
+5  -x,-y,-z,+1
+6  x,y,-z,+1
+7  -y,-x,z,-1
+8  y,x,z,-1
+9  -y+1/2,x+1/2,z+1/2,-1
+10 y+1/2,-x+1/2,z+1/2,-1
+11 x+1/2,-y+1/2,-z+1/2,+1
+12 -x+1/2,y+1/2,-z+1/2,+1
+13 y+1/2,-x+1/2,-z+1/2,-1
+14 -y+1/2,x+1/2,-z+1/2,-1
+15 -x+1/2,y+1/2,z+1/2,+1
+16 x+1/2,-y+1/2,z+1/2,+1
+
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1  x,y,z,+1
+
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Ru1  Ru  0.000000  0.000000  0.000000  1.0
+O1   O   0.305800  0.305800  0.000000  1.0
+
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+Ru1  0.00000  0.00000  1.20000

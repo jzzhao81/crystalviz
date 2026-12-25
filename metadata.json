@@ -1,0 +1,5 @@
+{
+  "name": "CrystalViz",
+  "description": "3D crystal structure, symmetry analysis, and Brillouin zone viewer for CIF and VASP POSCAR files.",
+  "requestFramePermissions": []
+}

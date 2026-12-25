@@ -1,0 +1,23 @@
+# Editor and OS settings
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local configuration and signing material
+.env
+.env.*
+*.key
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+
+# Dependencies and generated output
+node_modules/
+npm-debug.log*
+dist/
+verified/
+*.dmg
+*.dmg.sha256
+tests/fixtures.json

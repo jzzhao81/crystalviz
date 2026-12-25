@@ -1,0 +1,40 @@
+name: Publish CrystalViz
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: crystalviz-release
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       startsWith(github.event.head_commit.message, 'Release CrystalViz v'))
+    uses: ./.github/workflows/macos.yml
+    with:
+      stage_release: true
+
+  publish:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macos-release
+          path: dist
+      - name: Create release and verify both assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash build/macos/publish.sh

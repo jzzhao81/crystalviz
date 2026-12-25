@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use CrystalViz in your research, please cite this software."
+type: software
+title: CrystalViz
+authors:
+  - family-names: Zhao
+    given-names: Jianzhou
+version: "1.0.1"
+date-released: "2026-12-25"
+license: Apache-2.0
+repository-code: "https://github.com/jzzhao81/crystalviz"
+url: "https://github.com/jzzhao81/crystalviz/releases/tag/v1.0.1"
+abstract: >-
+  Offline macOS and browser application for crystal structure visualization, magnetic
+  space group analysis and comparison of chemical and magnetic Brillouin zones.
+keywords:
+  - crystallography
+  - magnetic symmetry
+  - Brillouin zones
+  - visualization

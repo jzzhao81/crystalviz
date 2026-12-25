@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+  <title>CrystalViz</title>
+  <meta name="description" content="3D crystal structure, magnetic space group analysis, magnetic moment visualization, and Brillouin zone viewer for mCIF, CIF, and VASP POSCAR files." />
+  <meta property="og:title" content="CrystalViz" />
+  <meta property="og:description" content="3D crystal structure, magnetic space group analysis, magnetic moment visualization, and Brillouin zone viewer for mCIF, CIF, and VASP POSCAR files." />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./js/vendor/three/three.module.js",
+      "three/addons/controls/OrbitControls.js": "./js/vendor/three/OrbitControls.js",
+      "three/addons/controls/TrackballControls.js": "./js/vendor/three/TrackballControls.js",
+      "three/addons/renderers/CSS2DRenderer.js": "./js/vendor/three/CSS2DRenderer.js"
+    }
+  }
+  </script>
+</head>
+<body class="bg-light">
+  <header id="toolbar">
+    <button class="brand" id="btn-about" title="关于 CrystalViz · 版本与许可" aria-haspopup="dialog">CrystalViz</button>
+    <button id="btn-open">打开文件</button>
+    <select id="sample-select" title="载入内置示例结构">
+      <option value="">示例结构…</option>
+    </select>
+    <div class="view-toggle">
+      <button id="tab-structure" class="active">结构</button>
+      <button id="tab-bz">布里渊区</button>
+    </div>
+    <label class="tool-select">背景
+      <select id="bg-select">
+        <option value="light">白</option>
+        <option value="dark">深灰</option>
+      </select>
+    </label>
+    <label class="tool-select">视角
+      <select id="proj-select">
+        <option value="ortho">平行</option>
+        <option value="persp">透视</option>
+      </select>
+    </label>
+    <label class="tool-select">效果
+      <select id="render-select">
+        <option value="classic">经典质感 (方案A)</option>
+        <option value="shadow">真实阴影 (方案B)</option>
+      </select>
+    </label>
+    <div class="view-axis">
+      <button data-axis="x" title="沿 x 轴看">x</button>
+      <button data-axis="y" title="沿 y 轴看">y</button>
+      <button data-axis="z" title="沿 z 轴看">z</button>
+    </div>
+    <span class="spacer"></span>
+    <select id="export-fmt">
+      <option value="vasp">VASP</option>
+      <option value="cif">CIF</option>
+      <option value="mcif">mCIF</option>
+      <option value="magmom">MAGMOM</option>
+    </select>
+    <button id="btn-export-struct">导出结构</button>
+    <button id="btn-export" class="hidden">导出 KPOINTS</button>
+    <button id="btn-png">导出 PNG</button>
+  </header>
+
+  <main>
+    <div id="viewport">
+      <div id="drop-hint">拖入 .mcif / .cif / POSCAR / .vasp，或点「打开文件」</div>
+      <div id="legend" class="hidden"></div>
+    </div>
+    <aside id="panel">
+      <section id="info">
+        <h2>结构信息</h2>
+        <label class="cell-row">晶胞
+          <select id="cell-select">
+            <option value="conventional">常规 (conventional)</option>
+            <option value="primitive">原胞 (primitive)</option>
+          </select>
+        </label>
+        <div class="cell-row">对称精修
+          <span class="bond-ctl">
+            <input type="checkbox" id="refine-on" title="按 Wyckoff 位置修正分数坐标" />
+            <span>启用</span>
+            <span class="bp-le">容差</span>
+            <input type="number" id="refine-tol" class="bp-cut" step="0.005" min="0" max="1"
+                   value="0.01" title="对称识别容差 symprec（笛卡尔距离, Å）。坐标偏差大就调大" />
+            <span class="bp-ang">Å</span>
+          </span>
+        </div>
+        <div class="cell-row">键
+          <span class="bond-ctl">
+            <input type="checkbox" id="bond-show" checked title="显示/隐藏所有键" />
+            <span>显示键</span>
+          </span>
+        </div>
+        <div class="cell-row">基矢
+          <span class="bond-ctl">
+            <input type="checkbox" id="latvec-show" checked
+                   title="显示最小原胞（primitive cell）的晶格矢量 a₁ a₂ a₃" />
+            <span>原胞 a₁ a₂ a₃</span>
+          </span>
+        </div>
+        <div id="bond-pair-edit" class="bond-pair-edit hidden">
+          <select id="bond-pair-select" title="选择元素对"></select>
+          <input type="checkbox" id="bond-pair-on" title="该元素对是否成键" />
+          <span class="bp-le">≤</span>
+          <input type="number" id="bond-pair-cut" class="bp-cut" step="0.1" min="0" max="20" />
+          <span class="bp-ang">Å</span>
+        </div>
+        <div id="mag-controls" class="mag-controls hidden">
+          <div class="cell-row">磁矩
+            <span class="bond-ctl">
+              <input type="checkbox" id="mag-show" checked title="显示/隐藏磁矩箭头" />
+              <span>箭头</span>
+              <span class="bp-le">缩放</span>
+              <input type="range" id="mag-scale" class="mag-range" min="0.3" max="2.2" step="0.05" value="0.75"
+                     title="缩放磁矩箭头长度" />
+            </span>
+          </div>
+          <div class="cell-row">箭头色
+            <span class="bond-ctl">
+              <select id="mag-color-mode" title="磁矩箭头配色方式">
+                <option value="uniform">统一配色</option>
+                <option value="orbit">按磁轨道</option>
+              </select>
+              <input type="color" id="mag-color" class="mag-swatch" value="#e11d48" title="自定义箭头颜色" />
+            </span>
+          </div>
+        </div>
+        <dl id="struct-info"><dt>—</dt><dd>未载入</dd></dl>
+
+        <h3 class="sub">不等价原子</h3>
+        <div id="inequiv"><p class="hint">载入结构后显示对称不等价原子（轨道）；点某一类在 3D 中高亮。</p></div>
+
+        <h3 class="sub">对称操作</h3>
+        <div id="symops"><p class="hint">载入结构后显示空间群的生成元与全部对称操作。</p></div>
+
+        <h3 class="sub">选中原子</h3>
+        <div id="site-sym"><p class="hint">在结构视图中点击一个原子，查看其位点对称（点群）与磁矩设置。</p></div>
+
+        <h3 class="sub">测量</h3>
+        <div class="measure-actions">
+          <button id="btn-measure-dist">测距</button>
+          <button id="btn-measure-ang">测角</button>
+          <button id="btn-measure-clear">清除</button>
+        </div>
+        <div id="measure-result" class="hint">测距：点选 2 个原子；测角：点选 3 个原子（中间为顶点）。</div>
+      </section>
+      <section id="bz-panel" class="hidden">
+        <h2>k 路径</h2>
+        <p class="hint">在布里渊区视图中点击高对称点（小球）依次加入路径。</p>
+        <div id="bz-mode-box" class="bz-mode-box hidden">
+          <div class="bz-mode-toggle" id="bz-mode-toggle">
+            <button type="button" data-mode="magnetic" class="active">磁 BZ</button>
+            <button type="button" data-mode="chemical">非磁 BZ</button>
+            <button type="button" data-mode="overlay">叠加对比</button>
+          </div>
+          <div id="bz-folding-info" class="bz-folding"></div>
+        </div>
+        <div class="cell-row">基矢
+          <span class="bond-ctl">
+            <input type="checkbox" id="bzvec-show" checked title="显示倒格子基矢 b₁ b₂ b₃" />
+            <span>倒格子 b₁ b₂ b₃</span>
+          </span>
+        </div>
+        <p class="hint" id="kpath-basis"></p>
+        <ol id="kpath-list"></ol>
+        <div class="kpath-actions">
+          <button id="btn-kpath-clear">清空</button>
+          <button id="btn-kpath-suggest">载入推荐路径</button>
+        </div>
+        <label class="fmt-row">格式
+          <select id="kpath-fmt">
+            <option value="vasp">VASP</option>
+            <option value="qe">Quantum ESPRESSO</option>
+          </select>
+        </label>
+      </section>
+    </aside>
+  </main>
+
+  <div id="status"></div>
+
+  <script type="module" src="js/main.js"></script>
+  <dialog id="about" aria-labelledby="about-title">
+    <button id="close-about" autofocus>关闭</button>
+    <!-- CRYSTALVIZ_ABOUT -->
+  </dialog>
+</body>
+</html>
