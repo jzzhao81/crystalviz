@@ -124,17 +124,20 @@ final class CrystalViz: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     @objc func openFile() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
         panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK else { return }
             do {
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let files = try panel.urls.map { url in
+                    ["name": url.lastPathComponent, "text": try String(contentsOf: url, encoding: .utf8)]
+                }
                 // Pass the selected file to the existing drop handler as data only.
                 self.view.callAsyncJavaScript("""
                     const transfer = new DataTransfer();
-                    transfer.items.add(new File([text], name));
+                    for (const file of files) transfer.items.add(new File([file.text], file.name));
                     document.getElementById('viewport').dispatchEvent(
                         new DragEvent('drop', {dataTransfer: transfer}));
-                    """, arguments: ["name": url.lastPathComponent, "text": text], in: nil, in: .page,
+                    """, arguments: ["files": files], in: nil, in: .page,
                     completionHandler: nil)
             } catch { NSAlert(error: error).runModal() }
         }
@@ -151,6 +154,7 @@ final class CrystalViz: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         guard frame.isMainFrame, isViewer(webView.url) else { completionHandler(nil); return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.beginSheetModal(for: window) { response in
             completionHandler(response == .OK ? panel.urls : nil)
         }
@@ -186,7 +190,7 @@ final class CrystalViz: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 print("FAIL: unexpected export")
                 exit(1)
             }
-            print("PASS: WebKit, WebGL 2, magnetic analysis, BZ orientation, MAGMOM export")
+            print("PASS: WebKit, WebGL 2, magnetic analysis, BZ orientation, step rotation, material tabs, MAGMOM export")
             exit(0)
         }
         let panel = NSSavePanel()
@@ -236,6 +240,23 @@ final class CrystalViz: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 if (orientation.angleTo(viewer.camera.quaternion) > 1e-7) {
                     throw Error('Orientation changed on switch to ' + tab);
                 }
+            }
+            viewer.viewAlong('z');
+            el('turn-step').value = '90';
+            document.querySelector('[data-turn="cw"]').click();
+            if (Math.abs(viewer.camera.up.x + 1) > 1e-7) throw Error('Quarter turn failed');
+            el('add-material').click();
+            await waitFor(() => el('sample-select').options.length > 1);
+            el('sample-select').value = 'Si.vasp';
+            el('sample-select').dispatchEvent(new Event('change'));
+            await waitFor(() => window.crystalviz.state !== state && window.crystalviz.state.structureGroup);
+            el('compare').click();
+            if (document.querySelectorAll('.viewport:not([hidden]) canvas').length !== 2) {
+                throw Error('Comparison view failed');
+            }
+            document.querySelector('.material-tab:last-child .close-material').click();
+            if (window.crystalviz.state !== state || el('turn-step').valueAsNumber !== 90) {
+                throw Error('Material tab state lost');
             }
             el('export-fmt').value = 'magmom';
             el('btn-export-struct').click();

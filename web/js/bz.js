@@ -24,12 +24,22 @@ function _edgeCyl(a, b, radius, mat) {
   return m;
 }
 
+// Keep labels close to their projected point. If a name is obstructed,
+// try the nearest free space on either side of the obstacle.
+function labelOffset(item, obstacles) {
+  const blocked = obstacles.filter(q => item.top < q.bottom + 2 && q.top < item.bottom + 2)
+    .map(q => [q.left - item.right - 2, q.right - item.left + 2]);
+  return [0, ...blocked.flat()].sort((a, b) => Math.abs(a) - Math.abs(b)).find(d =>
+    Math.abs(d) <= 18 && blocked.every(([left, right]) => d <= left || d >= right));
+}
+
 export class BZView {
   constructor(viewer, data, onChange, initialMode = null) {
     this.viewer = viewer;
     this.data = data;
     this.onChange = onChange;
     this.group = new THREE.Group();
+    this.group.userData.layoutLabels = camera => this._layoutLabels(camera);
     this.enabled = false;
     this._hover = null;
     this._vectorsVisible = true;
@@ -182,12 +192,69 @@ export class BZView {
   }
 
   _showLayers() {
+    this._lastProjection = null;
     this.activeLayer = this.mode === 'chemical' ? this.chemical : this.magnetic;
     for (const layer of [this.chemical, this.magnetic]) {
       if (!layer) continue;
       layer.group.visible = this.mode === 'overlay' || layer === this.activeLayer;
       layer.vectors.visible = this._vectorsVisible && layer === this.activeLayer;
       if (layer.line) layer.line.visible = layer === this.activeLayer;
+    }
+  }
+
+  // CSS2DRenderer positions labels even for points behind one another.
+  // Only hide the text. Keep all meshes, pick targets and path data intact.
+  _layoutLabels(camera) {
+    const { clientWidth: w, clientHeight: h } = this.viewer.container;
+    const projection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (this._lastProjection?.equals(projection) && w === this._width && h === this._height) return;
+    this._lastProjection = projection;
+    this._width = w;
+    this._height = h;
+    const labels = [], markers = [];
+    for (const layer of [this.magnetic, this.chemical]) {
+      if (!layer?.group.visible) continue;
+      for (const mesh of layer.points) {
+        const label = mesh.children[0];
+        const el = label.element;
+        const { width, height } = el.getBoundingClientRect();
+        if (!width || !height) continue;
+        const p = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        const depth = camera.isPerspectiveCamera ? -p.z : 1;
+        p.applyMatrix4(camera.projectionMatrix);
+        const x = p.x * w / 2, y = -p.y * h / 2;
+        const r = mesh.geometry.parameters.radius * h * camera.projectionMatrix.elements[5] / (2 * depth);
+        markers.push({ left: x - r, right: x + r, top: y - r, bottom: y + r });
+        const left = x - label.center.x * width, top = y - label.center.y * height;
+        labels.push({ el, x, y, z: p.z, left, right: left + width, top, bottom: top + height });
+      }
+    }
+    const kept = [];
+    for (const item of labels.sort((a, b) => a.z - b.z)) {
+      // Different depths on one sightline: keep only the nearest. Genuine
+      // shared sites use opposite label offsets to show both zone colours.
+      const behind = kept.some(q => Math.abs(q.z - item.z) > 1e-9 &&
+        Math.hypot(q.x - item.x, q.y - item.y) < 8);
+      // A quarter turn can put a neighbour under a label. Place the name
+      // beside its own point so a vertical series remains unambiguous.
+      const obstacles = [...kept, ...markers];
+      let dx = labelOffset(item, obstacles), dy = 0;
+      if (!behind && dx !== 0 && labelOffset(item, markers) !== 0) {
+        const shift = item.y - (item.top + item.bottom) / 2;
+        const side = { ...item, top: item.top + shift, bottom: item.bottom + shift };
+        const offset = labelOffset(side, obstacles);
+        if (offset !== undefined) {
+          dx = offset;
+          dy = shift;
+        }
+      }
+      dx ??= labelOffset(item, kept);
+      const hidden = behind || dx === undefined;
+      item.el.style.visibility = hidden ? 'hidden' : '';
+      item.el.style.marginLeft = !hidden && dx ? dx + 'px' : '';
+      item.el.style.marginTop = !hidden && dy ? dy + 'px' : '';
+      if (!hidden) kept.push({ ...item, left: item.left + dx, right: item.right + dx,
+        top: item.top + dy, bottom: item.bottom + dy });
     }
   }
 

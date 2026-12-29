@@ -21,55 +21,104 @@
   </script>
 </head>
 <body class="bg-light">
-  <header id="toolbar">
-    <button class="brand" id="btn-about" title="关于 CrystalViz · 版本与许可" aria-haspopup="dialog">CrystalViz</button>
-    <button id="btn-open">打开文件</button>
-    <select id="sample-select" title="载入内置示例结构">
-      <option value="">示例结构…</option>
-    </select>
-    <div class="view-toggle">
-      <button id="tab-structure" class="active">结构</button>
-      <button id="tab-bz">布里渊区</button>
-    </div>
-    <label class="tool-select">背景
-      <select id="bg-select">
-        <option value="light">白</option>
-        <option value="dark">深灰</option>
-      </select>
-    </label>
-    <label class="tool-select">视角
-      <select id="proj-select">
-        <option value="ortho">平行</option>
-        <option value="persp">透视</option>
-      </select>
-    </label>
-    <label class="tool-select">效果
-      <select id="render-select">
-        <option value="classic">经典质感 (方案A)</option>
-        <option value="shadow">真实阴影 (方案B)</option>
-      </select>
-    </label>
-    <div class="view-axis">
-      <button data-axis="x" title="沿 x 轴看">x</button>
-      <button data-axis="y" title="沿 y 轴看">y</button>
-      <button data-axis="z" title="沿 z 轴看">z</button>
-    </div>
-    <span class="spacer"></span>
-    <select id="export-fmt">
-      <option value="vasp">VASP</option>
-      <option value="cif">CIF</option>
-      <option value="mcif">mCIF</option>
-      <option value="magmom">MAGMOM</option>
-    </select>
-    <button id="btn-export-struct">导出结构</button>
-    <button id="btn-export" class="hidden">导出 KPOINTS</button>
-    <button id="btn-png">导出 PNG</button>
-  </header>
-
+  <div id="tools"></div>
+  <nav id="materials" aria-label="材料">
+    <div id="material-tabs"></div>
+    <button id="add-material" title="新建空白标签，可载入示例或文件" aria-label="新建材料">＋</button>
+    <button id="compare" aria-pressed="false" disabled>并排对比</button>
+    <div id="view-controls"></div>
+  </nav>
   <main>
-    <div id="viewport">
-      <div id="drop-hint">拖入 .mcif / .cif / POSCAR / .vasp，或点「打开文件」</div>
-      <div id="legend" class="hidden"></div>
+    <div id="views"></div>
+    <div id="side"></div>
+  </main>
+  <input type="file" id="files" multiple hidden />
+
+  <template id="material-template">
+    <header id="toolbar">
+      <button class="brand" id="btn-about" title="关于 CrystalViz · 版本与许可" aria-haspopup="dialog">CrystalViz</button>
+      <button id="btn-open">打开文件</button>
+      <select id="sample-select" title="载入内置示例结构">
+        <option value="">示例结构…</option>
+      </select>
+      <div class="view-toggle">
+        <button id="tab-structure" class="active">结构</button>
+        <button id="tab-bz">布里渊区</button>
+      </div>
+      <label class="tool-select">背景
+        <select id="bg-select">
+          <option value="light">白</option>
+          <option value="dark">深灰</option>
+        </select>
+      </label>
+      <label class="tool-select">视角
+        <select id="proj-select">
+          <option value="ortho">平行</option>
+          <option value="persp">透视</option>
+        </select>
+      </label>
+      <label class="tool-select">效果
+        <select id="render-select">
+          <option value="classic">经典质感 (方案A)</option>
+          <option value="shadow">真实阴影 (方案B)</option>
+        </select>
+      </label>
+      <span class="spacer"></span>
+      <select id="export-fmt">
+        <option value="vasp">VASP</option>
+        <option value="cif">CIF</option>
+        <option value="mcif">mCIF</option>
+        <option value="magmom">MAGMOM</option>
+      </select>
+      <button id="btn-export-struct">导出结构</button>
+      <button id="btn-export" class="hidden">导出 KPOINTS</button>
+      <button id="btn-png">导出 PNG</button>
+    </header>
+    <div id="orientation" role="group" aria-label="视角与定角旋转">
+      <span>视向</span>
+      <div class="view-axis">
+        <button data-axis="x" title="沿 x 轴看">x</button>
+        <button data-axis="y" title="沿 y 轴看">y</button>
+        <button data-axis="z" title="沿 z 轴看">z</button>
+      </div>
+      <div class="turn-pair">
+        <button data-turn="up" title="向上翻转（绕屏幕横轴）" aria-label="向上翻转">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 20Q9 19 9 5M4 10l5-6 5 6"/></svg>
+        </button>
+        <button data-turn="down" title="向下翻转（绕屏幕横轴）" aria-label="向下翻转">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4Q9 5 9 19M4 14l5 6 5-6"/></svg>
+        </button>
+      </div>
+      <div class="turn-pair">
+        <button data-turn="left" title="向左转动（绕屏幕纵轴）" aria-label="向左转动">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 17Q19 9 5 9M10 4l-6 5 6 5"/></svg>
+        </button>
+        <button data-turn="right" title="向右转动（绕屏幕纵轴）" aria-label="向右转动">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17Q5 9 19 9M14 4l6 5-6 5"/></svg>
+        </button>
+      </div>
+      <div class="turn-pair roll">
+        <button data-turn="ccw" title="绕视线逆时针旋转" aria-label="绕视线逆时针旋转">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18A8 8 0 1 0 4 11M3 5l1 6 6-1"/></svg>
+        </button>
+        <button data-turn="cw" title="绕视线顺时针旋转" aria-label="绕视线顺时针旋转">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 18A8 8 0 1 1 20 11M21 5l-1 6-6-1"/></svg>
+        </button>
+      </div>
+      <label title="每次点击旋转的角度，支持小数">步长
+        <input id="turn-step" type="number" min="0" step="any" value="15.0" required
+          aria-label="旋转步长（度）" list="turn-presets" />°
+      </label>
+      <datalist id="turn-presets">
+        <option value="15"></option><option value="30"></option><option value="45"></option>
+        <option value="60"></option><option value="90"></option><option value="180"></option>
+      </datalist>
+    </div>
+    <div class="viewport bg-light">
+      <span class="pane-name"></span>
+      <div class="drop-hint">拖入一个或多个 .mcif / .cif / POSCAR / .vasp 文件，或点「打开文件」</div>
+      <div class="legend hidden"></div>
+      <div class="status" role="status"></div>
     </div>
     <aside id="panel">
       <section id="info">
@@ -180,9 +229,7 @@
         </label>
       </section>
     </aside>
-  </main>
-
-  <div id="status"></div>
+  </template>
 
   <script type="module" src="js/main.js"></script>
   <dialog id="about" aria-labelledby="about-title">

@@ -4,6 +4,14 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const BG = { light: 0xffffff, dark: 0x1a1d23 };
 
+// Camera-local rotation axes. The camera moves opposite to the apparent
+// rotation of the model. Local +Z points from the target to the viewer.
+const TURN_AXES = {
+  up: [1, 0, 0], down: [-1, 0, 0],
+  left: [0, 1, 0], right: [0, -1, 0],
+  ccw: [0, 0, -1], cw: [0, 0, 1],
+};
+
 export class Viewer {
   constructor(container) {
     this.container = container;
@@ -59,9 +67,29 @@ export class Viewer {
 
     this._buildGizmo();
 
-    window.addEventListener('resize', () => this.resize());
+    this._resizeObserver = new ResizeObserver(() => this.resize());
+    this._resizeObserver.observe(container);
     this._animate = this._animate.bind(this);
-    this._animate();
+    this.setVisible(true);
+  }
+
+  setVisible(visible) {
+    this.controls.enabled = visible;
+    if (visible) {
+      this.resize();
+      if (this._frame == null) this._animate();
+    } else {
+      cancelAnimationFrame(this._frame);
+      this._frame = null;
+    }
+  }
+
+  dispose() {
+    this.setVisible(false);
+    this._resizeObserver.disconnect();
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 
   setContent(group) {
@@ -79,7 +107,7 @@ export class Viewer {
 
   _makeCamera(mode) {
     const w = this.container.clientWidth, h = this.container.clientHeight;
-    const aspect = w / h;
+    const aspect = w && h ? w / h : 1;
     let cam;
     if (mode === 'persp') {
       cam = new THREE.PerspectiveCamera(45, aspect, 0.01, 5000);
@@ -94,15 +122,24 @@ export class Viewer {
 
   setProjection(mode) {
     if (mode === this.mode) return;
-    const pos = this.camera.position.clone();
-    const target = this.controls.target.clone();
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    const up = this.camera.up.clone();
+    this._stopMotion();
     this.mode = mode;
     this.camera = this._makeCamera(mode);
-    this.camera.position.copy(pos);
+    this.camera.up.copy(up);
     this.controls.object = this.camera;
-    this.controls.target.copy(target);
-    this._applyFit();
+    this._applyFit(direction);
     this.controls.update();
+  }
+
+  // Discrete commands must not inherit the tail of a drag or wheel gesture.
+  _stopMotion() {
+    const c = this.controls;
+    c._lastAngle = 0;
+    c._movePrev.copy(c._moveCurr);
+    c._panStart.copy(c._panEnd);
+    c._zoomStart.copy(c._zoomEnd);
   }
 
   fit(group, { preserveOrientation = false } = {}) {
@@ -113,10 +150,8 @@ export class Viewer {
     let direction;
     if (preserveOrientation) {
       direction = this.camera.position.clone().sub(this.controls.target).normalize();
-      // Cancel any residual TrackballControls rotation from the previous view.
-      this.controls._lastAngle = 0;
-      this.controls._movePrev.copy(this.controls._moveCurr);
     }
+    this._stopMotion();
     this._fit.center = box.getCenter(new THREE.Vector3());
     this._fit.radius = Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 0.5);
     this._applyFit(direction);
@@ -126,10 +161,13 @@ export class Viewer {
   _applyFit(dir = new THREE.Vector3(0.55, 0.45, 1).normalize()) {
     const { center, radius } = this._fit;
     const w = this.container.clientWidth, h = this.container.clientHeight;
-    const aspect = w / h;
+    // A file can finish loading in a hidden tab. Use the last valid
+    // aspect until the next resize, keeping fit independent of visibility.
+    const aspect = w && h ? w / h : this._aspect || 1;
+    this._aspect = aspect;
     this.controls.target.copy(center);
     if (this.camera.isOrthographicCamera) {
-      const r = radius * 1.15;
+      const r = radius * 1.15 / Math.min(1, aspect);
       this.camera.left = -r * aspect; this.camera.right = r * aspect;
       this.camera.top = r; this.camera.bottom = -r;
       const dist = radius * 4 + 1;
@@ -138,6 +176,8 @@ export class Viewer {
       this.camera.zoom = 1;
     } else {
       const dist = radius / Math.sin((this.camera.fov * Math.PI / 180) / 2) * 1.15 + 0.5;
+      this.camera.aspect = aspect;
+      this.camera.zoom = Math.min(1, aspect);
       this.camera.position.copy(center).addScaledVector(dir, dist);
       this.camera.near = Math.max(dist / 500, 0.001);
       this.camera.far = dist * 500;
@@ -161,15 +201,25 @@ export class Viewer {
     const w = this.container.clientWidth, h = this.container.clientHeight;
     if (!w || !h) return;
     const aspect = w / h;
+    // Fit the short side of a comparison pane without changing the
+    // user's zoom, pan or orientation when entering/exiting the grid.
+    const scale = Math.min(1, this._aspect || aspect) / Math.min(1, aspect);
+    this._aspect = aspect;
     if (this.camera.isOrthographicCamera) {
-      const vert = (this.camera.top - this.camera.bottom) / 2;
+      const vert = (this.camera.top - this.camera.bottom) * scale / 2;
+      this.camera.top = vert; this.camera.bottom = -vert;
       this.camera.left = -vert * aspect; this.camera.right = vert * aspect;
     } else {
       this.camera.aspect = aspect;
+      this.camera.zoom /= scale;
     }
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
-    this.labelRenderer.setSize(w, h);
+    if (this._width !== w || this._height !== h) {
+      this.renderer.setSize(w, h);
+      this.labelRenderer.setSize(w, h);
+      this._width = w;
+      this._height = h;
+    }
     this.controls.handleResize(); // trackball needs the screen rect refreshed
   }
 
@@ -220,7 +270,7 @@ export class Viewer {
 
     this.renderer.setViewport(0, 0, w, h);
     this.renderer.render(this.scene, this.camera);
-    this.labelRenderer.render(this.scene, this.camera);
+    this._renderLabels();
     const image = document.createElement('canvas');
     image.width = source.width;
     image.height = source.height;
@@ -269,6 +319,7 @@ export class Viewer {
   }
 
   viewAlong(axis) {
+    this._stopMotion();
     const target = this.controls.target;
     const dist = this.camera.position.distanceTo(target) || (this._fit.radius * 4 + 1);
     const dir = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[axis];
@@ -277,6 +328,24 @@ export class Viewer {
     this.camera.up.set(...up);
     this.camera.lookAt(target);
     this.controls.update();
+    this.camera.updateMatrixWorld();
+  }
+
+  rotateStep(direction, degrees) {
+    const localAxis = TURN_AXES[direction];
+    if (!localAxis || !Number.isFinite(degrees) || degrees <= 0) return;
+    this._stopMotion();
+    const { camera, controls } = this;
+    const axis = new THREE.Vector3(...localAxis).applyQuaternion(camera.quaternion);
+    const turn = new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(degrees % 360));
+    // Use the actual screen up vector. After an oblique fit the camera's
+    // preferred up vector need not be perpendicular to the viewing line.
+    camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion).applyQuaternion(turn).normalize();
+    if (localAxis[2] === 0) {
+      camera.position.sub(controls.target).applyQuaternion(turn).add(controls.target);
+    }
+    controls.update();
+    camera.updateMatrixWorld();
   }
 
   _renderGizmo(x = 8, y = 8, size = 96, background = null) {
@@ -297,14 +366,19 @@ export class Viewer {
     r.autoClear = prevAutoClear;
   }
 
+  _renderLabels() {
+    this.labelRenderer.render(this.scene, this.camera);
+    this.content.userData.layoutLabels?.(this.camera);
+  }
+
   _animate() {
-    requestAnimationFrame(this._animate);
+    this._frame = requestAnimationFrame(this._animate);
     this.controls.update();
     const w = this.container.clientWidth, h = this.container.clientHeight;
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, w, h);
     this.renderer.render(this.scene, this.camera);
-    this.labelRenderer.render(this.scene, this.camera);
+    this._renderLabels();
     this._renderGizmo();
   }
 }

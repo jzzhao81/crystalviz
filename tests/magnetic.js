@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { api } from '../web/js/bridge.js';
+import { createApi } from '../web/js/bridge.js';
 import { formatKpath, pathInCell, pathSegments, suggestedPoints } from '../lib/export.js';
 import { brillouinZone } from '../lib/brillouin.js';
 import { parseCif, formatStructureMcif, formatVaspMagmom } from '../lib/crystal.js';
 import { findMagneticSymmetryDataset, hasMagnetism, matDet3, matInv3, matTranspose3, standardizedMagneticAtoms, vecMat3 } from '../lib/symmetry.js';
 
+const api = createApi();
 const expected = {
   'Co3Sn2S2_FM.mcif': ['166.101', "R-3m'", 'III', 36],
   'Mn3Sn_NonCollinear.mcif': ['63.464', "Cm'cm'", 'III', 8],
@@ -51,6 +52,15 @@ for (const [name, text] of Object.entries(CRYSTALVIZ_SAMPLES)) {
   const roundtrip = parseCif(formatStructureMcif(primitive));
   assert.equal(findMagneticSymmetryDataset(roundtrip).magneticSpacegroup.bns_number, number);
 }
+
+test('materials loaded from the same file keep independent moments and BZ data', async () => {
+  const left = createApi(), right = createApi();
+  for (const material of [left, right]) await check(material.load_sample('MnO_AFM.mcif'));
+  await check(left.set_moments({ mode: 'element', element: 'Mn', moment: [0, 0, 1] }));
+  assert.equal((await check(left.get_brillouin_zone())).folding_ratio, 1);
+  assert.equal((await check(right.get_brillouin_zone())).folding_ratio, 2);
+  assert.equal((await check(right.get_structure())).magnetic_spacegroup.bns_number, '167.108');
+});
 
 test('MnO chemical FCC points lie on the correct features of the drawn BZ', () => {
   const atoms = parseCif(CRYSTALVIZ_SAMPLES['MnO_AFM.mcif']);
@@ -319,6 +329,55 @@ test('vector MAGMOM retains transverse components below the ordering angle toler
   assert.match(output(1e-16), /ISPIN = 2/);
 });
 
+// Check the actual rendered faces, independently of lattice classification.
+function checkZonePoints(zone, onBoundary = false) {
+  for (const p of zone.high_sym_points) {
+    assert.deepEqual(p.coord_cart, vecMat3(p.coord_frac, zone.reciprocal_lattice));
+    let nearest = Infinity;
+    for (const face of zone.faces) {
+      const [a, b, c] = face.map(i => zone.vertices[i]);
+      const normal = matInv3([a, b, c]);
+      const coefficients = vecMat3(p.coord_cart, normal);
+      const slack = 1 - coefficients.reduce((x, y) => x + y);
+      assert.ok(slack >= -1e-7, p.label + ' outside first zone');
+      nearest = Math.min(nearest, Math.abs(slack));
+    }
+    if (onBoundary && p.label !== 'Γ') assert.ok(nearest < 1e-7, p.label);
+  }
+}
+
+test('helical magnetic supercell recovers the BCT2 chemical path in the input frame', () => {
+  const layers = Array.from({ length: 8 }, (_, i) => i);
+  const atoms = {
+    lattice: [[3, 0, 0], [0, 3, 0], [0, 0, 32]],
+    fracs: layers.map(i => [i % 2 / 2, i % 2 / 2, i / 8]),
+    symbols: layers.map(() => 'Fe'),
+    moments: layers.map(i => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0]),
+  };
+  const { chemical_bz: zone, magnetic_bz: mag, folding_ratio } = brillouinZone(atoms);
+  assert.equal(folding_ratio, 8);
+  checkZonePoints(zone, true);
+  checkZonePoints(mag, true);
+  const path = suggestedPoints(zone);
+  assert.deepEqual(path.map(p => p.label), ['Γ','X','Y','Σ','Γ','Z','Σ1','N','P','Y1','Z','X','P']);
+  assert.deepEqual(pathSegments(path).map(pair => pair.map(p => p.label)), zone.suggested_path);
+  const points = Object.fromEntries(pathInCell(path, atoms.lattice).map(p => [p.label, p.coord_frac]));
+  assert.ok(Math.abs(points.Σ[0] - (1 + (3 / 8) ** 2) / 2) < 1e-9);
+  assert.ok(Math.abs(points.Z[2] - 4) < 1e-9);
+  assert.match(formatKpath(pathInCell(path, atoms.lattice)), /4\.00000000\s+! Z/);
+});
+
+test('BCT1 and BCT2 survive rotated and sheared primitive presentations', () => {
+  for (const c of [2, 7]) {
+    const zone = brillouinZone({
+      lattice: [[0, 3, 0], [-3, 12, 0], [-1.5, 1.5, c / 2]],
+      fracs: [[0, 0, 0]], symbols: ['Fe'], moments: [[0, 0, 0]],
+    });
+    checkZonePoints(zone, true);
+    assert.ok(zone.high_sym_points.some(p => p.label === (c < 3 ? 'Z1' : 'Σ1')));
+  }
+});
+
 test('changing the primitive basis preserves the rendered BZ and its volume', () => {
   const zone = lattice => brillouinZone({
     lattice, fracs: [[0, 0, 0]], symbols: ['Si'], moments: [[0, 0, 0]],
@@ -330,6 +389,7 @@ test('changing the primitive basis preserves the rendered BZ and its volume', ()
     const standard = zone(basis);
     for (const shear of [3, 4, -9]) {
       const changed = zone([basis[0], basis[1].map((v, i) => v + shear * basis[0][i]), basis[2]]);
+      checkZonePoints(changed);
       const { vertices, faces } = changed;
       assert.equal(vertices.length, standard.vertices.length);
       for (const p of vertices) {

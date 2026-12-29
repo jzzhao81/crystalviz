@@ -5,11 +5,11 @@ title: CrystalViz
 authors:
   - family-names: Zhao
     given-names: Jianzhou
-version: "1.0.1"
-date-released: "2026-12-25"
+version: "1.0.2"
+date-released: "2026-12-29"
 license: Apache-2.0
 repository-code: "https://github.com/jzzhao81/crystalviz"
-url: "https://github.com/jzzhao81/crystalviz/releases/tag/v1.0.1"
+url: "https://github.com/jzzhao81/crystalviz/releases/tag/v1.0.2"
 abstract: >-
   Offline macOS and browser application for crystal structure visualization, magnetic
   space group analysis and comparison of chemical and magnetic Brillouin zones.

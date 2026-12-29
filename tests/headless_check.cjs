@@ -10,7 +10,8 @@ async function checkPngLabels(page, selector, count) {
     const visible = v.exportPNG();
     const layer = v.labelRenderer.domElement;
     const origin = layer.getBoundingClientRect();
-    const labels = [...layer.querySelectorAll(selector)].filter(el => el.offsetWidth);
+    const labels = [...layer.querySelectorAll(selector)].filter(el =>
+      el.offsetWidth && getComputedStyle(el).visibility === 'visible');
     const boxes = labels.map(el => el.getBoundingClientRect());
     labels.forEach(el => { el.style.visibility = 'hidden'; });
     const hidden = v.exportPNG();
@@ -32,7 +33,8 @@ async function checkPngLabels(page, selector, count) {
     return { count: labels.length, missing: labels.filter((_, i) =>
       !a[i].some((value, j) => value !== b[i][j])).map(el => el.textContent) };
   }, selector);
-  assert.equal(missing.count, count, selector);
+  if (count != null) assert.equal(missing.count, count, selector);
+  else assert.ok(missing.count > 0, selector);
   assert.deepEqual(missing.missing, [], selector);
 }
 
@@ -200,6 +202,140 @@ async function checkTabOrientation(page) {
   }
 }
 
+async function checkStepRotation(page) {
+  const results = await page.evaluate(() => {
+    const { viewer: v } = window.crystalviz;
+    const c = v.controls, step = document.getElementById('turn-step');
+    const click = dir => document.querySelector('[data-turn="' + dir + '"]').click();
+    const z = () => document.querySelector('[data-axis="z"]').click();
+    const eye = () => v.camera.position.clone().sub(c.target).normalize();
+    const errors = [];
+    const check = (ok, name) => { if (!ok) errors.push(name); };
+    check(step.valueAsNumber === 15, 'default step');
+    for (const projection of ['ortho', 'persp']) {
+      v.setProjection(projection);
+      z();
+      const cam = v.camera;
+      const pan = cam.up.clone().set(0.12, -0.24, 0);
+      c.target.add(pan);
+      cam.position.add(pan);
+      cam.zoom = 1.2;
+      cam.updateProjectionMatrix();
+      const position = cam.position.clone(), target = c.target.clone();
+      const initial = cam.quaternion.clone();
+      step.value = '90';
+      c._lastAngle = 0.12;
+      c._panEnd.x += 0.1;
+      c._zoomEnd.y += 0.1;
+      click('cw');
+      c.update();
+      check(cam.up.x < -0.999999999 && eye().z > 0.999999999, 'clockwise in top view');
+      check(position.distanceTo(cam.position) < 1e-10 && target.equals(c.target) && cam.zoom === 1.2,
+        'roll must preserve camera position, pan and zoom');
+      for (let i = 0; i < 3; i++) click('cw');
+      check(initial.angleTo(cam.quaternion) < 1e-7, 'four quarter turns');
+      click('up');
+      check(eye().y < -0.999999999, 'tilt up');
+      click('down');
+      click('left');
+      check(eye().x > 0.999999999, 'turn left');
+      click('right');
+      check(initial.angleTo(cam.quaternion) < 1e-7, 'inverse turns');
+      step.value = '22.5';
+      click('left');
+      click('up');
+      const oblique = cam.quaternion.clone(), line = eye();
+      click('ccw');
+      check(Math.abs(oblique.angleTo(cam.quaternion) - Math.PI / 8) < 1e-8, 'decimal angle');
+      check(line.distanceTo(eye()) < 1e-10, 'oblique view axis');
+      click('cw');
+      for (const value of ['', '0', '-5']) {
+        step.value = value;
+        click('cw');
+      }
+      check(oblique.angleTo(cam.quaternion) < 1e-7, 'return and ignore invalid angles');
+      step.value = '90';
+      z();
+      click('ccw');
+      v.setProjection(projection === 'ortho' ? 'persp' : 'ortho');
+      check(v.camera.up.x > 0.999999999 && eye().z > 0.999999999, 'roll across projection change');
+    }
+    return errors;
+  });
+  assert.deepEqual(results, []);
+}
+
+async function checkMaterials(page) {
+  const click = selector => page.$eval(selector, el => el.click());
+  const selectTab = index => click('.material-tab:nth-child(' + index + ') button');
+  const visible = () => page.evaluate(() => {
+    const { viewer } = window.crystalviz;
+    viewer.camera.updateMatrixWorld();
+    viewer._renderLabels();
+    const labels = [...document.querySelectorAll('#viewport .kpoint-label')].filter(el =>
+      el.offsetWidth && getComputedStyle(el).visibility === 'visible');
+    const boxes = labels.map(el => el.getBoundingClientRect());
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        if (a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top) {
+          throw new Error('Overlapping k-point names');
+        }
+      }
+    }
+    return labels.map(el => el.textContent);
+  });
+  const input = await page.$('#files');
+  await input.uploadFile(path.resolve('samples/RuO2_Altermagnet.mcif'), path.resolve('samples/MnO_AFM.mcif'));
+  await page.waitForFunction(() => document.querySelectorAll('.material-tab button[title*="·"]').length === 2);
+  await click('#tab-bz');
+  await click('#btn-kpath-suggest');
+  const count = await page.evaluate(() => window.crystalviz.state.bzView.path.length);
+  assert.ok(count > 0);
+  await selectTab(1);
+  await checkStepRotation(page);
+  await click('#tab-bz');
+  assert.ok(await page.evaluate(() => window.crystalviz.viewer.camera.up.x > 0.999999999));
+  await click('[data-axis="z"]');
+  await page.click('[data-turn="cw"]');
+  assert.ok(await page.evaluate(() => window.crystalviz.viewer.camera.up.x < -0.999999999));
+  assert.deepEqual(await visible(), ['Z', 'R', 'A']);
+  await checkPngLabels(page, '.kpoint-label.mag', 3);
+  await page.evaluate(() => {
+    const v = window.crystalviz.viewer;
+    v.camera.position.copy(v.controls.target).add(v.camera.up.clone().set(3, 5, 4));
+    v.camera.lookAt(v.controls.target);
+  });
+  assert.deepEqual(await visible(), ['Γ', 'X', 'M', 'Z', 'R', 'A']);
+  await page.evaluate(() => {
+    const v = window.crystalviz.viewer;
+    v.camera.position.copy(v.controls.target);
+    v.camera.position.z -= 5;
+    v.camera.lookAt(v.controls.target);
+  });
+  assert.deepEqual(await visible(), ['Γ', 'X', 'M']);
+  await page.select('#bg-select', 'dark');
+  await click('#compare');
+  assert.equal(await page.$$eval('.viewport:not([hidden]) canvas', els => els.length), 2);
+  await page.click('.viewport:nth-child(2) canvas', { offset: { x: 20, y: 70 } });
+  assert.equal(await page.$eval('#turn-step', el => el.valueAsNumber), 15);
+  await click('[data-turn="ccw"]');
+  assert.equal(await page.evaluate(() => window.crystalviz.state.bzView.path.length), count);
+  assert.equal(await page.$eval('#bg-select', el => el.value), 'light');
+  await click('#add-material');
+  await page.select('#sample-select', 'Si.vasp');
+  assert.equal(await page.$$eval('.viewport:not([hidden]) canvas', els => els.length), 3);
+  await click('.material-tab:last-child .close-material');
+  await selectTab(1);
+  assert.equal(await page.$eval('#turn-step', el => el.valueAsNumber), 90);
+  assert.equal(await page.$eval('#bg-select', el => el.value), 'dark');
+  assert.deepEqual(await visible(), ['Γ', 'X', 'M']);
+  assert.equal(await page.evaluate(() => window.crystalviz.state.bzView.path.length), 0);
+  await click('.material-tab:first-child .close-material');
+  assert.equal(await page.evaluate(() => window.crystalviz.state.bzView.path.length), count);
+  assert.equal(await page.$eval('#compare', el => el.disabled), true);
+  assert.equal(await page.$$eval('.viewport canvas', els => els.length), 1);
+}
+
 async function check() {
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_BIN,
@@ -266,8 +402,11 @@ async function check() {
         const el = mesh.children[0].element;
         const rect = el.getBoundingClientRect();
         if (!rect.width) return [];
+        // Label margins adapt to neighbours. The point's screen anchor
+        // must still be identical when toggling either zone.
+        const anchor = mesh.position.clone().setFromMatrixPosition(mesh.matrixWorld).project(viewer.camera);
         return [[el.textContent, mesh.uuid, mesh.material.color.getHex(), getComputedStyle(el).color,
-          rect.x, rect.y]];
+          anchor.x, anchor.y]];
       });
       const camera = [...viewer.camera.matrixWorld.elements, ...viewer.camera.projectionMatrix.elements,
         ...viewer.controls.target.toArray()].map(n => n.toFixed(8));
@@ -308,8 +447,8 @@ async function check() {
     await first.select('#bg-select', 'dark');
     const dark = await zonePoints();
     assert.notEqual(dark.mag[0][3], dark.chem[0][3]);
-    await checkPngLabels(first, '.kpoint-label.chem', 6);
-    await checkPngLabels(first, '.kpoint-label.mag', overlay.mag.length);
+    await checkPngLabels(first, '.kpoint-label.chem');
+    await checkPngLabels(first, '.kpoint-label.mag');
     await first.$eval('#tab-structure', el => el.click());
     const second = await open();
     await second.select('#sample-select', 'RuO2_Altermagnet.mcif');
@@ -317,6 +456,9 @@ async function check() {
     assert.match(await info(first), /167\.108/);
     await checkBandExports(first);
     await first.close();
+    const materials = await open();
+    await checkMaterials(materials);
+    await materials.close();
     const page = second;
     const clickAtom = async (idx) => {
       const xy = await page.evaluate((i) => {

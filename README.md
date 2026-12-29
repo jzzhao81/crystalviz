@@ -1,13 +1,13 @@
 # CrystalViz
 
-**English** · [简体中文](README.zh-CN.md) · [Release notes](docs/releases/v1.0.1.md) · [Cite CrystalViz](CITATION.cff)
+**English** · [简体中文](README.zh-CN.md) · [Release notes](docs/releases/v1.0.2.md) · [Cite CrystalViz](CITATION.cff)
 
 CrystalViz is an offline viewer for crystal structures, magnetic symmetry and Brillouin zones.
 Open a structure, inspect or edit atomic magnetic moments, then switch to reciprocal space
 to see how magnetic order changes the Brillouin zone. The interface is in Simplified Chinese.
 
-**[Download v1.0.1 for macOS](https://github.com/jzzhao81/crystalviz/releases/download/v1.0.1/CrystalViz-1.0.1-universal.dmg)** ·
-[SHA-256 checksum](https://github.com/jzzhao81/crystalviz/releases/download/v1.0.1/CrystalViz-1.0.1-universal.dmg.sha256) ·
+**[Download v1.0.2 for macOS](https://github.com/jzzhao81/crystalviz/releases/download/v1.0.2/CrystalViz-1.0.2-universal.dmg)** ·
+[SHA-256 checksum](https://github.com/jzzhao81/crystalviz/releases/download/v1.0.2/CrystalViz-1.0.2-universal.dmg.sha256) ·
 [Build for a browser](#build-from-source)
 
 ![Chemical and magnetic Brillouin zones of antiferromagnetic MnO, with a magnetic k-path](docs/images/mno-overlay.png)
@@ -20,7 +20,7 @@ The universal DMG supports Apple silicon and Intel Macs running macOS 13 or late
 No separate runtime or local server is required.
 
 1. Download the DMG and the checksum into the same directory. From that directory, run
-   `shasum -a 256 -c CrystalViz-1.0.1-universal.dmg.sha256`. Stop if verification fails.
+   `shasum -a 256 -c CrystalViz-1.0.2-universal.dmg.sha256`. Stop if verification fails.
 2. Open the DMG, drag **CrystalViz** into **Applications**, eject the disk image and launch the app.
 3. This release is **ad hoc signed and not notarized by Apple**. If macOS cannot verify
    the developer, review [Apple’s guidance](https://support.apple.com/en-us/102445).
@@ -41,6 +41,23 @@ No separate runtime or local server is required.
 
 ![MnO conventional cell showing opposite magnetic moments on Mn layers](docs/images/mno-structure.png)
 
+## Rotate by an exact angle
+
+Click **z** for a top view, set **步长** (step) to **90°**, then click a blue
+circular arrow to rotate the image clockwise or counterclockwise about the
+viewing direction. The other two pairs turn the model about the screen's
+horizontal and vertical axes. The step defaults to 15° and accepts decimals.
+These controls work in both the structure and Brillouin zone views.
+
+## Compare materials
+
+Open or drop several files to create one tab per material, up to six tabs.
+To compare bundled samples, choose one, click **＋**, then choose the second.
+Click **并排对比** (side by side) and select a pane. The blue outline marks
+the material controlled by the toolbar, side panel and export commands.
+Each tab keeps its own moments, camera and k-path. Export edits before closing
+a tab or replacing its sample.
+
 ## Files and scientific conventions
 
 | Task | What to use |
@@ -57,6 +74,9 @@ No separate runtime or local server is required.
   Use the conventional cell if a primitive cell merges sites with different moments.
 - Brillouin zones use primitive cells. Exported reciprocal fractional coordinates refer
   to the selected structure cell and can lie outside [0, 1) to keep a path continuous.
+- When points line up along the viewing direction, only the nearest name is shown.
+  Rotating or zooming to separate the points restores the labels. Picking and paths
+  remain available regardless of label visibility.
 - Bundled examples are demonstrations. The Co₃Sn₂S₂ and KV₃Sb₅ models are idealized.
   For research, inspect the input structure, moments, tolerances and suggested paths.
 
@@ -95,7 +115,7 @@ Use it only in a trusted preview environment.
 
 ## Citation and license
 
-Jianzhou Zhao. *CrystalViz*, version 1.0.1 (2026). See [CITATION.cff](CITATION.cff).
+Jianzhou Zhao. *CrystalViz*, version 1.0.2 (2026). See [CITATION.cff](CITATION.cff).
 Click **CrystalViz** in the upper left for the offline citation and full license texts.
 
 Original work © 2026 Jianzhou Zhao, licensed under the [Apache License 2.0](LICENSE).
